@@ -169,7 +169,7 @@ footer{font-size:14px;padding-block:18px 30px}footer p{margin:0 0 6px;max-width:
 <section id="fiszki" hidden>
  <div class="nums" id="nums"></div>
  <details class="add" id="dBulk"><summary>Wklej listę słów</summary><form id="fBulk"><label for="bulk">Słowa, po jednym w wierszu albo po przecinku. Znaczenia dopiszą się ze słownika.</label><textarea id="bulk" rows="4" placeholder="eufemizm&#10;solipsyzm&#10;kuriozum"></textarea><div class="row"><button class="pri">Dodaj z listy</button></div><p id="bulkOut" class="small" role="status" style="margin:0"></p></form></details>
- <details class="add" id="dOwn"><summary>Dodaj własną fiszkę</summary><form id="fOwn"><div><label for="oW">Słowo lub zwrot</label><input id="oW" autocomplete="off"></div><div><label for="oD">Znaczenie (każde w osobnym wierszu)</label><textarea id="oD" rows="3"></textarea></div><div><label for="oN">Notatka lub przykład, jeśli chcesz</label><input id="oN" autocomplete="off"></div><div class="row"><button class="pri">Zapisz fiszkę</button></div></form></details>
+ <details class="add" id="dOwn"><summary>Dodaj własną fiszkę</summary><form id="fOwn"><div><label for="oW">Słowo lub zwrot</label><input id="oW" autocomplete="off" autocapitalize="off"></div><div><label for="oD">Znaczenie (każde w osobnym wierszu)</label><textarea id="oD" rows="3"></textarea></div><div><label for="oN">Notatka lub przykład, jeśli chcesz</label><input id="oN" autocomplete="off"></div><div class="row"><button class="pri">Zapisz fiszkę</button></div></form></details>
  <details class="add" id="dIO"><summary>Eksport i import</summary><form id="fIO"><p style="margin:0">Kopia zawiera fiszki i postępy. Wczytanie jej na drugim urządzeniu niczego nie kasuje: dodaje brakujące fiszki i bierze nowsze postępy.</p><div class="row"><button type="button" class="pri" data-a="json">Zapisz kopię do pliku</button><button type="button" class="sec" data-a="cjson">Kopiuj kopię</button><button type="button" class="sec" data-a="tsv">Plik do Anki</button></div><div><label for="ioF">Wczytaj plik: kopię, listę z Anki albo CSV ze średnikami</label><input id="ioF" type="file"></div><div><label for="ioT">albo wklej tutaj</label><textarea id="ioT" rows="3" spellcheck="false" placeholder="kopia, albo wiersze: słowo ; znaczenie"></textarea></div><div class="row"><button class="pri">Wczytaj wklejone</button><button type="button" class="lnk" data-a="wipe">Usuń wszystkie fiszki</button></div><p id="ioOut" class="small" role="status" style="margin:0"></p></form></details>
  <div class="tools" style="margin-top:16px"><div><label for="fQ">Szukaj w fiszkach</label><input id="fQ" type="search" autocomplete="off"></div><div><label for="fS">Kolejność</label><select id="fS"><option value="c">Najnowsze</option><option value="w">Alfabetycznie</option><option value="u">Termin powtórki</option></select></div></div>
  <ul id="list"></ul><div id="after" class="row" style="margin-top:14px"></div>
@@ -243,10 +243,11 @@ const exact=q=>{const l=q.trim().toLowerCase();let c=null;for(let i=lower(fold(l
 async function resolve(q){return exact(q)??(await lemmas(q))[0]??(()=>{const f=fold(q.trim());let b=null,z=-1;for(let i=lower(f);i<F.length&&F[i]===f;i++)if(W[i][1]>z)[b,z]=W[i];return b})()}
 function similar(q){ // literówki
   const f=fold(q),lim=f.length>6?2:1,out=[];
-  for(let i=0;i<F.length;i++){const g=F[i];if(Math.abs(g.length-f.length)>lim||(g[0]!==f[0]&&g[1]!==f[1]))continue;
+  const test=(g,wd,z)=>{if(Math.abs(g.length-f.length)>lim||(g[0]!==f[0]&&g[1]!==f[1]))return;
     let p=Array.from({length:g.length+1},(_,j)=>j),ok=true;
     for(let a=1;a<=f.length&&ok;a++){const c=[a];let mn=a;for(let j=1;j<=g.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(f[a-1]!==g[j-1]));if(c[j]<mn)mn=c[j]}ok=mn<=lim;p=c}
-    if(ok&&p[g.length]<=lim)out.push([W[i][0],p[g.length]*100-W[i][1]])}
+    if(ok&&p[g.length]<=lim)out.push([wd,p[g.length]*100-z])};
+  for(let i=0;i<F.length;i++)test(F[i],W[i][0],W[i][1]);for(const [,c] of live())if(!HAS.has(c.w))test(fold(c.w),c.w,90);
   return out.sort((a,b)=>a[1]-b[1]).slice(0,5).map(x=>x[0]);
 }
 
@@ -355,11 +356,19 @@ $('powtorka').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('powtorka').addEventListener('change',e=>{if(e.target.id==='sDir')set.dir=e.target.value;if(e.target.id==='sLim')set.lim=+e.target.value;store.set('fiszki.set',set);if(ses&&!ses.cram){const cur=ses.on?ses.ids[ses.i]:null;if(!cur)begin(queue())}review();badge()});
 
 /* ---------- widok słownika ---------- */
+// własne = fiszki spoza słownika (dopisane ręcznie, z importu albo od AI)
+let curOwn=null;
+const ownList=q=>{const f=fold(q.trim());return f?live().filter(([,c])=>!HAS.has(c.w)&&fold(c.w).startsWith(f)).sort((a,b)=>a[1].w.length-b[1].w.length):[]};
+const ownExact=q=>{const l=q.trim().toLowerCase(),L=ownList(q);return (L.find(([,c])=>c.w.toLowerCase()===l)||L.find(([,c])=>fold(c.w)===fold(l)))?.[0]};
+function showOwn(id){const c=cards[id];if(!c||c.del)return false;seq++;cur=null;ai=null;curOwn=id;
+  $('entry').innerHTML=`<div class="top"><p class="tag">${c.k==='a'?'Twoja fiszka, definicja od AI':c.k==='s'?'Zapisana fiszka':'Twoja fiszka'}</p><h2 class="word">${esc(c.w)}</h2></div>${defs(c)}${note(c)}<div class="row act"><button class="pri" data-a="edown">Edytuj</button><button class="lnk" data-a="delown">Usuń z fiszek</button><button class="sec" data-a="rand">Losuj słowo</button></div><p class="small note">${c.r?`Następna powtórka: ${when(c.u-day())}.`:'Czeka na pierwszą powtórkę.'}</p>`;fit();return true}
+const openAny=(wd,why)=>{const id=!HAS.has(wd)&&ownExact(wd);return id?showOwn(id):open(wd,why)};
 let cur=null,pick=new Set(),why='',act=-1,seq=0,ai=null;
 function show(){
   if(!cur)return;const [wd,ipa,parts,etym]=cur,id=idOf(wd),c=cards[id],have=c&&!c.del;let i=0;
   const total=parts.reduce((n,p)=>n+p[2].length,0);
   $('entry').innerHTML=`<div class="top">${why?`<p class="tag">${esc(why)}</p>`:''}<h2 class="word">${esc(wd)}</h2>${ipa?`<span class="small">[${esc(ipa.replace(/^\[|\]$/g,''))}]</span>`:''}</div>`
+  +(have&&(c.k!=='s'||c.n)?`<div class="mynote" style="white-space:normal"><b>Twoja fiszka</b>${c.k!=='s'?defs(c):''}${c.n?`<p style="margin:4px 0 0;white-space:pre-wrap">${esc(c.n)}</p>`:''}</div>`:'')
   +parts.map(([p,g,ss])=>`<p class="pos">${esc([p,g].filter(Boolean).join(' '))}</p><ol class="sen">${ss.map(([d,syn,ant,ex])=>{const k=i++;return `<li><button class="pick" data-k="${k}" aria-pressed="${pick.has(k)}"><span>${esc(d)}</span></button>${syn?`<div class="syn">syn. ${links(syn)}</div>`:''}${ant?`<div class="syn">przeciwieństwo: ${links(ant)}</div>`:''}${ex?`<div class="syn">„${esc(ex)}”</div>`:''}</li>`}).join('')}</ol>`).join('')
   +(etym?`<p class="small note"><b>Pochodzenie:</b> ${esc(etym)}</p>`:'')
   +`<div class="row act"><button class="pri" data-a="save"></button>${have?'<button class="lnk" data-a="del">Usuń z fiszek</button>':''}<button class="sec" data-a="rand">Losuj słowo</button></div>`
@@ -372,12 +381,14 @@ function label(total,have,c){const n=pick.size,b=$('entry').querySelector('[data
 const links=s=>s.split(/,\s*/).map(x=>HAS.has(x)?`<button data-w="${esc(x)}">${esc(x)}</button>`:esc(x)).join(', ');
 async function open(wd,reason=''){
   const my=++seq;let e;try{e=await entry(wd)}catch{if(my===seq)$('entry').innerHTML='<p>Nie udało się wczytać hasła. Sprawdź połączenie i spróbuj jeszcze raz.</p>';return}
-  if(my!==seq||!e)return;cur=e;ai=null;pick=new Set();why=reason;show();return true}
+  if(my!==seq||!e)return;cur=e;curOwn=null;ai=null;pick=new Set();why=reason;show();return true}
 async function search(q){
-  q=q.trim();if(!q||!M)return;closeSug();const r=await resolve(q).catch(()=>null);
-  if(r){await open(r,fold(r)===fold(q)?'':`„${q}” to forma słowa`);if(matchMedia('(max-width:859px)').matches)$('q').blur();return}
+  q=q.trim();if(!q||!M)return;closeSug();const blur=()=>{if(matchMedia('(max-width:859px)').matches)$('q').blur()},own=ownExact(q);
+  if(own&&!exact(q)){showOwn(own);return blur()}
+  const r=await resolve(q).catch(()=>null);
+  if(r){await open(r,fold(r)===fold(q)?'':`„${q}” to forma słowa`);return blur()}
   missing(q)}
-function missing(q){seq++;cur=null;ai=null;const near=similar(q),u=encodeURIComponent(q);
+function missing(q){seq++;cur=null;curOwn=null;ai=null;const near=similar(q),u=encodeURIComponent(q);
   $('entry').innerHTML=`<div id="empty"><div class="top"><p class="tag">Nie ma w tym słowniku</p><h2 class="word">${esc(q)}</h2></div>${near.length?`<p>Może chodziło o: ${near.map(x=>`<button class="lnk" data-w="${esc(x)}">${esc(x)}</button>`).join(' ')}</p>`:''}
   <p>Sprawdź w <a href="https://sjp.pl/${u}">sjp.pl</a> albo w <a href="https://sjp.pwn.pl/szukaj/${u}.html">słowniku PWN</a> i zapisz znaczenie po swojemu.</p>
   <div class="row"><button class="pri" data-a="own">Dodaj własną fiszkę</button>${sample?'<button class="sec" data-a="ai">Poproś Claude’a o definicję</button>':''}</div><div id="aiOut" aria-live="polite"></div></div>`;
@@ -392,32 +403,35 @@ async function ask(btn){const q=$('entry').dataset.miss,o=$('aiOut');btn.disable
   catch{o.innerHTML='<p>Nie udało się teraz pobrać definicji. Spróbuj za chwilę.</p>';btn.disabled=false}}
 const random=(first)=>{if(!NICE.length)return;const x=NICE[first?(day()*7919)%NICE.length:Math.random()*NICE.length|0];$('q').value='';open(x,first?'Słowo na dziś':'Wylosowane słowo')};
 $('entry').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
-  if(b.dataset.w){$('q').value=b.dataset.w;open(b.dataset.w)}
+  if(b.dataset.w){$('q').value=b.dataset.w;openAny(b.dataset.w)}
   else if(b.dataset.k){const k=+b.dataset.k;pick.has(k)?pick.delete(k):pick.add(k);b.setAttribute('aria-pressed',pick.has(k));const c=cards[idOf(cur[0])];label(2,c&&!c.del,c)}
   else if(a==='save'){const id=idOf(cur[0]),o=cards[id];addEntry(cur,pick);pick=new Set();show();recent();toast(`Zapisano „${cur[0]}”.`,()=>{o&&!o.del?save(id,o):save(id,{...cards[id],del:true});show();recent()})}
   else if(a==='del')remove(idOf(cur[0]),()=>{show();recent()});
   else if(a==='rand')random();else if(a==='ai')ask(b);
-  else if(a==='saveai'){save(idOf(ai.w),ai);recent();toast(`Zapisano „${ai.w}”.`);b.disabled=true;b.textContent='Jest w fiszkach'}
-  else if(a==='own'){const q=$('entry').dataset.miss;go('fiszki');$('dOwn').open=true;$('oW').value=q;$('oD').focus()}});
+  else if(a==='saveai'){const id=idOf(ai.w),n=ai.w;save(id,ai);showOwn(id);recent();toast(`Zapisano „${n}”.`)}
+  else if(a==='edown'){openId=curOwn;edit=true;back2=true;$('fQ').value='';$('fS').value='c';go('fiszki');$('eD')?.scrollIntoView({block:'center'});$('eD')?.focus()}
+  else if(a==='delown'){const id=curOwn,q=cards[id].w;remove(id,()=>{cards[id].del?missing(q):showOwn(id);recent()})}
+  else if(a==='own'){const q=$('entry').dataset.miss;back2=true;go('fiszki');$('dOwn').open=true;$('oW').value=q;$('oD').focus()}});
 function closeSug(){$('sug').replaceChildren();act=-1;$('q').setAttribute('aria-expanded','false')}
 let sq=0;
 async function suggest(){
   const q=$('q').value.trim(),my=++sq;if(!q||!M){closeSug();return}
-  const draw=(forms)=>{const p=prefix(q),L=forms.filter(x=>!x.endsWith('.')&&x!==p[0]).slice(0,3).map(x=>[x,`od „${q}”`]).concat(p.map(x=>[x,'']));const s=new Set();
-    $('sug').innerHTML=L.filter(([x])=>!s.has(x)&&s.add(x)).slice(0,9).map(([x,h])=>`<li><button data-w="${esc(x)}" data-h="${h?1:''}" tabindex="-1"><b>${esc(x)}</b>${h?`<span class="small">${esc(h)}</span>`:''}</button></li>`).join('');act=-1;$('q').setAttribute('aria-expanded',String(!!L.length))};
+  const draw=(forms)=>{const p=prefix(q),L=ownList(q).slice(0,3).map(([,c])=>[c.w,'Twoja fiszka',1]).concat(forms.filter(x=>!x.endsWith('.')&&x!==p[0]).slice(0,3).map(x=>[x,`od „${q}”`]),p.map(x=>[x,'']));const s=new Set();
+    $('sug').innerHTML=L.filter(([x])=>!s.has(x)&&s.add(x)).slice(0,9).map(([x,h,o])=>{const c=cards[idOf(x)],t=h||(c&&!c.del?'w fiszkach':'');return `<li><button data-w="${esc(x)}" data-h="${h&&!o?1:''}" tabindex="-1"><b>${esc(x)}</b>${t?`<span class="small">${esc(t)}</span>`:''}</button></li>`}).join('');act=-1;$('q').setAttribute('aria-expanded',String(!!L.length))};
   draw([]);if(q.length>2&&!exact(q)){const l=await lemmas(q).catch(()=>[]);if(my===sq&&l.length)draw(l)}}
 $('q').addEventListener('input',suggest);
 $('q').addEventListener('keydown',e=>{const B=[...$('sug').querySelectorAll('button')];
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!B.length)return;e.preventDefault();B[act]?.classList.remove('on');act=(act+(e.key==='ArrowDown'?1:-1)+B.length)%B.length;B[act].classList.add('on')}
   else if(e.key==='Enter'){e.preventDefault();sq++;B[act]?B[act].click():search($('q').value)}
   else if(e.key==='Escape')closeSug()});
-$('sug').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const q=$('q').value.trim();sq++;closeSug();open(b.dataset.w,b.dataset.h?`„${q}” to forma słowa`:'');if(!b.dataset.h)$('q').value=b.dataset.w;if(matchMedia('(max-width:859px)').matches)$('q').blur()});
+$('sug').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const q=$('q').value.trim();sq++;closeSug();openAny(b.dataset.w,b.dataset.h?`„${q}” to forma słowa`:'');if(!b.dataset.h)$('q').value=b.dataset.w;if(matchMedia('(max-width:859px)').matches)$('q').blur()});
 function recent(){const L=live().sort((a,b)=>b[1].c-a[1].c).slice(0,6);
   $('recent').innerHTML=L.length?`<p style="margin:0 0 4px;font-weight:700">Ostatnio zapisane</p>${L.map(([,c])=>`<button class="lnk" data-w="${esc(c.w)}" data-k="${esc(c.k)}">${esc(c.w)}</button>`).join(' ')}`:''}
-$('recent').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(HAS.has(b.dataset.w))open(b.dataset.w);else{go('fiszki');$('fQ').value=b.dataset.w;deck()}});
+$('recent').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('q').value=b.dataset.w;closeSug();openAny(b.dataset.w);scrollTo(0,0)});
 
 /* ---------- moje fiszki ---------- */
-let openId=null,edit=false,shown=60;
+let openId=null,edit=false,shown=60,back2=false;
+const home=id=>{const c=cards[id];$('q').value=c.w;if(HAS.has(c.w))open(c.w);else showOwn(id);if(back2){back2=false;openId=null;go('slownik')}};
 function deck(){
   const L=live(),t=day(),q=fold($('fQ').value.trim()),s=$('fS').value,due=queue().length,known=L.filter(([,c])=>c.S>=21).length;
   $('nums').innerHTML=L.length?`<p><b>${L.length}</b>${pl(L.length,'fiszka','fiszki','fiszek').replace(/^\d+ /,'')}</p><p><b>${due}</b>na dziś</p><p><b>${known}</b>${pl(known,'utrwalona','utrwalone','utrwalonych').replace(/^\d+ /,'')} na ponad 3 tygodnie</p>`:'<h2>Tu zbiorą się Twoje słowa</h2>';
@@ -430,15 +444,15 @@ let dl=null;
 const tsv=()=>live().sort((a,b)=>a[1].c-b[1].c).map(([,c])=>[c.w,c.d.map((x,i)=>(c.d.length>1?i+1+'. ':'')+x[0]).join('<br>')+(c.n?'<br><i>'+c.n+'</i>':'')].map(x=>x.replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
 $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
   if(b.dataset.id){openId=openId===b.dataset.id?null:b.dataset.id;edit=false;deck()}
-  else if(a==='ed'){edit=true;deck();$('eD').focus()}else if(a==='no'){edit=false;deck()}
+  else if(a==='ed'){edit=true;deck();$('eD').focus()}else if(a==='no'){edit=false;if(back2)home(openId);deck()}
   else if(a==='rm'){const id=openId;openId=null;remove(id,()=>{deck();recent()})}});
 $('list').addEventListener('submit',e=>{e.preventDefault();const c=cards[openId],old=new Map(c.d.map(x=>[x[0],x])),L=$('eD').value.split('\n').map(x=>x.trim()).filter(Boolean);
-  if(!L.length)return $('eD').focus();save(openId,{...c,d:L.map(x=>old.get(x)||[x,'',c.d[0]?.[2]||'']),n:$('eN').value.trim()});edit=false;deck();toast('Zapisano zmiany.')});
+  if(!L.length)return $('eD').focus();save(openId,{...c,d:L.map(x=>old.get(x)||[x,'',c.d[0]?.[2]||'']),n:$('eN').value.trim()});edit=false;const id=openId;if(back2)home(id);deck();toast('Zapisano zmiany.')});
 $('after').addEventListener('click',e=>{const a=e.target.dataset?.a;
   if(a==='more'){shown+=120;deck()}});
 for(const x of['fQ','fS'])$(x).addEventListener('input',()=>{shown=60;deck()});
 $('fOwn').addEventListener('submit',e=>{e.preventDefault();const wd=$('oW').value.trim(),L=$('oD').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!wd)return $('oW').focus();if(!L.length)return $('oD').focus();
-  const id=idOf(wd),o=cards[id],d=L.map(x=>[x,'','']),n=$('oN').value.trim();save(id,o&&!o.del?{...o,d,n:n||o.n,k:'w'}:fresh(wd,d,'w',n));e.target.reset();$('oW').focus();deck();recent();toast(`Zapisano „${wd}”.`,()=>{save(id,o||{...cards[id],del:true});deck();recent()})});
+  const id=idOf(wd),o=cards[id],d=L.map(x=>[x,'','']),n=$('oN').value.trim();save(id,o&&!o.del?{...o,d,n:n||o.n,k:'w'}:fresh(wd,d,'w',n));e.target.reset();const stay=!back2;home(id);if(stay)$('oW').focus();deck();recent();toast(`Zapisano „${wd}”.`,()=>{save(id,o||{...cards[id],del:true});deck();recent();if(curOwn===id)cards[id].del?missing(wd):showOwn(id)})});
 async function addWords(L,say){let add=0,dup=0;const miss=[];
   for(const [i,x] of L.entries()){say(`Sprawdzam ${i+1} z ${L.length}…`);try{const r=await resolve(x),en=r&&await entry(r);if(!en)miss.push(x);else if(cards[idOf(r)]&&!cards[idOf(r)].del)dup++;else{addEntry(en);add++}}catch{miss.push(x)}}
   return{add,dup,miss}}
@@ -500,8 +514,8 @@ let fz;addEventListener('resize',()=>{clearTimeout(fz);fz=setTimeout(fit,120)});
 /* ---------- nawigacja i start ---------- */
 const TABS=['slownik','powtorka','fiszki','wyglad'];let tab='slownik';
 function go(t,push=true){if(t!==tab)scrollTo(0,0);tab=TABS.includes(t)?t:'slownik';for(const x of TABS)$(x).hidden=x!==tab;document.querySelectorAll('header [data-tab]').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
-  if(push&&location.hash.slice(1)!==tab)location.hash=tab;if(tab==='powtorka'){if(!ses||!ses.on&&!ses.cram&&!ses.i)begin(queue());review()}if(tab==='fiszki')deck();if(tab==='slownik'){recent();if(cur)show()}if(tab==='wyglad')looks();fit()}
-function refresh(){badge();recent();if(tab==='fiszki'&&!edit&&!$('list').contains(document.activeElement))deck();if(tab==='powtorka'&&!ses?.on&&!ses?.i){begin(queue());review()}if(tab==='slownik'&&cur&&!pick.size&&!$('entry').contains(document.activeElement))show()}
+  if(push&&location.hash.slice(1)!==tab)location.hash=tab;if(tab==='powtorka'){if(!ses||!ses.on&&!ses.cram&&!ses.i)begin(queue());review()}if(tab==='fiszki')deck();if(tab!=='fiszki')back2=false;if(tab==='slownik'){recent();if(cur)show();else if(curOwn)showOwn(curOwn)}if(tab==='wyglad')looks();fit()}
+function refresh(){badge();recent();if(tab==='fiszki'&&!edit&&!$('list').contains(document.activeElement))deck();if(tab==='powtorka'&&!ses?.on&&!ses?.i){begin(queue());review()}if(tab==='slownik'&&!pick.size&&!$('entry').contains(document.activeElement)){if(cur)show();else if(curOwn)showOwn(curOwn)}}
 document.querySelector('header').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.tab)});
 addEventListener('hashchange',()=>go(location.hash.slice(1),false));
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
@@ -517,7 +531,7 @@ async function load(){
     W=JSON.parse(await new Blob(ch).text())}
     F=W.map(x=>fold(x[0]));HAS=new Set(W.map(x=>x[0]));NICE=await nice;M=m;say('');
     $('cnt').textContent=`W środku: ${m.words.toLocaleString('pl')} haseł i ${m.senses.toLocaleString('pl')} znaczeń.`;
-    if(boot.w)await open(boot.w);else if(!cur&&!$('q').value)random(true);if($('q').value&&!boot.w)suggest()}
+    if(boot.w)await openAny(boot.w);else if(!cur&&!curOwn&&!$('q').value)random(true);if($('q').value&&!boot.w)suggest()}
   catch{say('Nie udało się wczytać słownika. Odśwież stronę. Powtórki działają mimo to.')}}
 let boot={};
 function start(d){boot=d||{};for(const [k,v] of Object.entries(boot.f||{}))if($(k))$(k).value=v;if(boot.s)ses=boot.s;if(boot.own)$('dOwn').open=true;if(boot.bulk)$('dBulk').open=true;if(boot.io)$('dIO').open=true;
@@ -525,7 +539,7 @@ function start(d){boot=d||{};for(const [k,v] of Object.entries(boot.f||{}))if($(
   window.claude?.use?.('sample').then(s=>{sample=s;if(s&&$('entry').dataset.miss&&!cur&&$('empty')&&!$('entry').querySelector('[data-a=ai]'))missing($('entry').dataset.miss)}).catch(()=>{});
   window.claude?.use?.('downloads').then(s=>{dl=s}).catch(()=>{})}
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({tab,w:cur?.[0],s:ses,own:$('dOwn').open,bulk:$('dBulk').open,io:$('dIO').open,f:Object.fromEntries(['q','bulk','oW','oD','oN','fQ','fS','ioT'].map(k=>[k,$(k).value]))}));
+hot?.snapshot?.(()=>({tab,w:cur?.[0]??cards[curOwn]?.w,s:ses,own:$('dOwn').open,bulk:$('dBulk').open,io:$('dIO').open,f:Object.fromEntries(['q','bulk','oW','oD','oN','fQ','fS','ioT'].map(k=>[k,$(k).value]))}));
 hot?.ready?hot.ready(start):start(hot?.data??{});
 if(!window.claude&&location.protocol==='https:'&&document.querySelector('link[rel=manifest]'))navigator.serviceWorker?.register('sw.js').catch(()=>{});
 }
