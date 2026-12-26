@@ -1,11 +1,11 @@
 {
- "name": "Fiszki ze słownika",
- "short_name": "Fiszki",
+ "name": "Staromowa",
+ "short_name": "Staromowa",
  "lang": "pl",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#ffd426",
+ "background_color": "#f4b223",
  "theme_color": "#ffd426",
  "icons": [
   {

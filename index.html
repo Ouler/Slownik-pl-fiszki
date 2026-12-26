@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fiszki ze słownika</title>
+<title>Staromowa</title>
 <meta name="fiszki-embed" content="1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Fiszki">
+<meta name="apple-mobile-web-app-title" content="Staromowa">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -81,13 +81,13 @@ button:disabled{opacity:.45;cursor:default}
 
 <style>
 header .wrap{display:flex;flex-wrap:wrap;gap:4px 28px;align-items:center;justify-content:space-between;padding-block:14px 10px}
-header h1{font-size:calc(clamp(20px,6.6vw,27px)*var(--fs));flex:1 0 auto}#bLook{order:3}
+header h1{font-size:calc(clamp(21px,6.4vw,27px)*var(--fs));line-height:1.05;flex:1 1 0}@media(min-width:701px){header h1{white-space:nowrap;flex:1 0 auto}}#bLook{order:3}
 nav{display:flex;gap:4px}nav button{padding:8px 13px;border-radius:99px}
 nav button[aria-current=page]{background:var(--ink);color:var(--bg)}
 nav b{display:inline-block;min-width:22px;padding:0 6px;margin-left:5px;border-radius:99px;background:var(--acc);color:var(--onacc);font-size:13.5px;line-height:22px;text-align:center}
 @media(max-width:700px){nav{width:calc(100% + 12px);margin-inline:-6px;order:4}nav button{padding:8px 11px}}
 </style>
-<header><div class="wrap"><h1>Fiszki ze słownika</h1>
+<header><div class="wrap"><h1>Staromowa</h1>
 <button id="bLook" class="sec" data-tab="wyglad" aria-label="Wygląd i motywy">Wygląd</button>
 <nav aria-label="Widoki"><button data-tab="slownik">Słownik</button><button data-tab="powtorka">Powtórka<b id="nDue" hidden></b></button><button data-tab="fiszki">Moje fiszki</button></nav></div></header>
 
